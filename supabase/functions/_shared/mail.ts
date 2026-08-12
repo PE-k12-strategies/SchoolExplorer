@@ -81,17 +81,22 @@ async function sendViaResend(to: string, subject: string, html: string) {
   return { ok: true as const, via: "resend" as const, id: data.id };
 }
 
-/** Prefer Office 365 SMTP; fall back to Resend when SMTP secrets are missing. */
+/** Prefer Resend when configured; fall back to Office 365 SMTP. */
 export async function sendMail(to: string, subject: string, html: string) {
+  let resendError = "RESEND_API_KEY is not configured";
+  const resendKey = Deno.env.get("RESEND_API_KEY")?.trim();
+  if (resendKey) {
+    const resend = await sendViaResend(to, subject, html);
+    if (resend.ok) return resend;
+    resendError = resend.error;
+  }
+
   const smtp = await sendViaSmtp(to, subject, html);
   if (smtp.ok) return smtp;
 
-  const resend = await sendViaResend(to, subject, html);
-  if (resend.ok) return resend;
-
   return {
     ok: false as const,
-    error: `SMTP: ${smtp.error}; Resend: ${resend.error}`,
+    error: `Resend: ${resendError}; SMTP: ${smtp.error}`,
   };
 }
 
