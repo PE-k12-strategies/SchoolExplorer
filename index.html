@@ -13,8 +13,7 @@
     <section class="card">
       <h1>Dashboard Access</h1>
       <p class="subtitle">
-        Sign in to access the Perkins Eastman District Explorer.
-        New accounts require approval from <strong>k12strategies@perkinseastman.com</strong>.
+        Sign in to the Perkins Eastman District Explorer, or request access if you are new.
       </p>
       <p class="dashboard-entry">
         <a id="dashboard-link" href="nces.html" class="btn btn-secondary dashboard-entry-link">
@@ -23,9 +22,19 @@
       </p>
 
       <div id="auth-section">
+        <div class="new-user-callout" id="new-user-callout">
+          <div class="new-user-callout-text">
+            <strong>New here?</strong>
+            Request access with your Perkins Eastman email. You will confirm your email, then wait for administrator approval.
+          </div>
+          <button type="button" class="btn btn-request-access" id="request-access-cta">
+            Request access
+          </button>
+        </div>
+
         <div class="tabs">
           <button type="button" class="tab active" data-tab="signin">Sign In</button>
-          <button type="button" class="tab" data-tab="signup">Request Access</button>
+          <button type="button" class="tab tab-request" data-tab="signup">Request Access</button>
         </div>
 
         <form id="signin-form">
@@ -39,6 +48,11 @@
           </label>
           <button type="submit">Sign In</button>
         </form>
+
+        <p class="signin-new-user-link" id="signin-new-user-link">
+          Don&rsquo;t have access yet?
+          <button type="button" class="link-button" id="signin-to-signup-link">Request access</button>
+        </p>
 
         <p id="forgot-toggle-wrap" style="margin-top: 12px;">
           <button type="button" class="btn btn-secondary btn-sm" id="show-forgot-btn" style="margin-top: 0;">
@@ -59,9 +73,8 @@
         </form>
 
         <form id="signup-form" class="hidden">
-          <p class="subtitle" style="margin-bottom: 12px;">
-            Create your own password for this account (at least 8 characters).
-            You will use it to sign in after you confirm your email and an administrator approves you.
+          <p class="signup-form-lead">
+            Fill in your details to request dashboard access. An administrator will review your request after you confirm your email.
           </p>
           <label>
             Name
@@ -87,7 +100,11 @@
             Confirm password
             <input type="password" name="password_confirm" required minlength="8" autocomplete="new-password">
           </label>
-          <button type="submit">Request Access</button>
+          <button type="submit" class="btn-request-access">Submit access request</button>
+          <p class="signup-back-link">
+            Already have an account?
+            <button type="button" class="link-button" id="signup-to-signin-link">Sign in</button>
+          </p>
         </form>
       </div>
 
@@ -117,17 +134,20 @@
 
   <dialog id="signup-confirm-dialog" class="signup-dialog">
     <form method="dialog" class="signup-dialog-inner">
-      <h2>Check your email</h2>
-      <p>
-        We sent a confirmation link to the address you entered. Open that email and click the link
-        to verify your account <strong>before</strong> signing in.
+      <h2>Request submitted</h2>
+      <p class="signup-dialog-intro">Two steps before you can sign in:</p>
+      <ol class="signup-steps">
+        <li>
+          <strong>Confirm your email</strong> — we sent a link to the address you entered. Open it to verify your account.
+        </li>
+        <li>
+          <strong>Wait for approval</strong> — an administrator will review your request. You will get another email when you are approved.
+        </li>
+      </ol>
+      <p class="signup-dialog-note">
+        You cannot sign in until both steps are complete. Check your inbox (and spam) for the confirmation email.
       </p>
-      <p class="subtitle" style="margin-bottom: 16px;">
-        After your email is confirmed, an administrator at
-        <strong>k12strategies@perkinseastman.com</strong> must approve your access.
-        You will receive another email when you are approved.
-      </p>
-      <button type="submit" class="btn">Got it</button>
+      <button type="submit" class="btn btn-request-access">Got it</button>
     </form>
   </dialog>
 
@@ -198,18 +218,34 @@
       forgotForm.classList.add('hidden');
     }
 
-    tabs.forEach((tab) => {
-      tab.addEventListener('click', () => {
-        tabs.forEach((t) => t.classList.remove('active'));
-        tab.classList.add('active');
-        const isSignIn = tab.dataset.tab === 'signin';
-        signinForm.classList.toggle('hidden', !isSignIn);
-        signupForm.classList.toggle('hidden', isSignIn);
-        forgotToggleWrap.classList.toggle('hidden', !isSignIn);
-        hideForgotForm();
-        clearMessage();
+    const newUserCallout = document.getElementById('new-user-callout');
+    const signinNewUserLink = document.getElementById('signin-new-user-link');
+
+    function showAuthTab(tabName) {
+      tabs.forEach((t) => {
+        t.classList.toggle('active', t.dataset.tab === tabName);
       });
+      const isSignIn = tabName === 'signin';
+      signinForm.classList.toggle('hidden', !isSignIn);
+      signupForm.classList.toggle('hidden', isSignIn);
+      forgotToggleWrap.classList.toggle('hidden', !isSignIn);
+      signinNewUserLink.classList.toggle('hidden', !isSignIn);
+      newUserCallout.classList.toggle('hidden', !isSignIn);
+      hideForgotForm();
+      clearMessage();
+    }
+
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => showAuthTab(tab.dataset.tab));
     });
+
+    document.getElementById('request-access-cta').addEventListener('click', () => showAuthTab('signup'));
+    document.getElementById('signin-to-signup-link').addEventListener('click', () => showAuthTab('signup'));
+    document.getElementById('signup-to-signin-link').addEventListener('click', () => showAuthTab('signin'));
+
+    if (window.location.hash === '#signup' || window.location.hash === '#request-access') {
+      showAuthTab('signup');
+    }
 
     let profileInFlight = null;
     let profileLoadedFor = null;
@@ -477,7 +513,7 @@
           'success'
         );
         signupForm.reset();
-        tabs[0].click();
+        showAuthTab('signin');
         return;
       }
 
