@@ -39,8 +39,23 @@ if (-not $loggedIn) {
 
 # 2. Link project
 Write-Host "Step 2: Linking project $ProjectRef..." -ForegroundColor Yellow
+$tempDir = Join-Path $PSScriptRoot "supabase\.temp"
+if (Test-Path $tempDir) {
+  try { attrib -R $tempDir /S /D 2>$null | Out-Null } catch {}
+}
 npx supabase@latest link --project-ref $ProjectRef
-if ($LASTEXITCODE -ne 0) { throw "Project link failed" }
+if ($LASTEXITCODE -ne 0) {
+  Write-Host "Project link failed (OneDrive sometimes blocks supabase/.temp)." -ForegroundColor Yellow
+  Write-Host "Retrying link once after clearing read-only on supabase/.temp..." -ForegroundColor Yellow
+  if (Test-Path $tempDir) {
+    try { attrib -R $tempDir /S /D 2>$null | Out-Null } catch {}
+  }
+  npx supabase@latest link --project-ref $ProjectRef
+}
+if ($LASTEXITCODE -ne 0) {
+  Write-Host "Link still failed - deploy will continue with --project-ref." -ForegroundColor Yellow
+  Write-Host "You may need to run sql/notify-admin-signup.sql manually in Supabase SQL Editor." -ForegroundColor Yellow
+}
 
 # 3. Microsoft app password (only secret you must provide)
 Write-Host ""
