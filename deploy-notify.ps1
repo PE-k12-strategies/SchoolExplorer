@@ -7,7 +7,7 @@ $ProjectRef = "jmmrsetieidkwycnfvkm"
 $NotifySecret = "pe-notify-8f3k2m9x7q1w5n4r6t"
 
 Write-Host ""
-Write-Host "=== PE Dashboard — Email notification deploy ===" -ForegroundColor Cyan
+Write-Host "=== PE Dashboard - Email notification deploy ===" -ForegroundColor Cyan
 Write-Host ""
 
 # 1. Supabase login
@@ -20,9 +20,9 @@ try {
 
 if (-not $loggedIn) {
   Write-Host ""
-  Write-Host "Windows may open OneNote instead of your browser — use a token instead:" -ForegroundColor Yellow
+  Write-Host "Windows may open OneNote instead of your browser - use a token instead:" -ForegroundColor Yellow
   Write-Host "  1. Open in Chrome or Edge: https://supabase.com/dashboard/account/tokens"
-  Write-Host "  2. Generate new token → copy it (starts with sbp_)"
+  Write-Host "  2. Generate new token, copy it (starts with sbp_)"
   Write-Host ""
   $token = Read-Host "Paste Supabase access token here"
   if ([string]::IsNullOrWhiteSpace($token)) {
@@ -57,7 +57,7 @@ $smtpPassPlain = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
   [Runtime.InteropServices.Marshal]::SecureStringToBSTR($smtpPass)
 )
 
-$adminPageUrl = Read-Host "ADMIN_PAGE_URL — full URL to admin.html (optional, press Enter to skip)"
+$adminPageUrl = Read-Host "ADMIN_PAGE_URL - full URL to admin.html (optional, press Enter to skip)"
 
 # 4. Deploy Edge Function
 Write-Host ""
@@ -67,6 +67,7 @@ if ($LASTEXITCODE -ne 0) { throw "Function deploy failed" }
 
 # 5. Set secrets
 Write-Host "Step 5: Setting Edge Function secrets..." -ForegroundColor Yellow
+$adminUrl = if ($adminPageUrl) { $adminPageUrl } else { "https://pe-k12-strategies.github.io/SchoolExplorer/admin.html" }
 npx supabase@latest functions secrets set `
   "NOTIFY_SECRET=$NotifySecret" `
   "NOTIFY_EMAIL=k12strategies@perkinseastman.com" `
@@ -75,7 +76,7 @@ npx supabase@latest functions secrets set `
   "SMTP_USER=$smtpUser" `
   "SMTP_PASS=$smtpPassPlain" `
   "SMTP_FROM=k12strategies@perkinseastman.com" `
-  $(if ($adminPageUrl) { "ADMIN_PAGE_URL=$adminPageUrl" } else { "ADMIN_PAGE_URL=https://pe-k12-strategies.github.io/SchoolExplorer/admin.html" }) `
+  "ADMIN_PAGE_URL=$adminUrl" `
   --project-ref $ProjectRef
 if ($LASTEXITCODE -ne 0) { throw "Setting secrets failed" }
 
@@ -90,13 +91,13 @@ Write-Host "Step 7: Running database trigger SQL..." -ForegroundColor Yellow
 $sqlPath = Join-Path $PSScriptRoot "sql\notify-admin-signup.sql"
 npx supabase@latest db query --linked -f $sqlPath
 if ($LASTEXITCODE -ne 0) {
-  Write-Host "signup SQL failed — run sql/notify-admin-signup.sql manually." -ForegroundColor Red
+  Write-Host "signup SQL failed - run sql/notify-admin-signup.sql manually." -ForegroundColor Red
 }
 
 $roleSqlPath = Join-Path $PSScriptRoot "sql\notify-user-update.sql"
 npx supabase@latest db query --linked -f $roleSqlPath
 if ($LASTEXITCODE -ne 0) {
-  Write-Host "role-update SQL failed — run sql/notify-user-update.sql manually." -ForegroundColor Red
+  Write-Host "role-update SQL failed - run sql/notify-user-update.sql manually." -ForegroundColor Red
 } else {
   Write-Host "Database triggers installed." -ForegroundColor Green
 }
