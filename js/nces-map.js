@@ -6070,7 +6070,7 @@
   }
 
   let nationwideStarted = false;
-  let nationwideDistrictsStarted = false;
+  let nationwideDistrictsPromise = null;
 
   // --- Persistent cache (IndexedDB) for the nationwide boundary GeoJSON. -------
   // The mesh is ~5 MB — too large for localStorage — so we keep it in IndexedDB
@@ -6156,9 +6156,26 @@
   }
 
   async function loadNationwideDistricts() {
-    if (nationwideDistrictsStarted) return;
-    nationwideDistrictsStarted = true;
+    if (allDistrictsFc.features.length) {
+      if (colorMetric) await ensureNationwideMetrics().catch(() => {});
+      return;
+    }
+    if (nationwideDistrictsPromise) return nationwideDistrictsPromise;
+    nationwideDistrictsPromise = loadNationwideDistrictsWork();
+    try {
+      await nationwideDistrictsPromise;
+    } finally {
+      nationwideDistrictsPromise = null;
+    }
+  }
+
+  async function loadNationwideDistrictsWork() {
     reportProgress(62, 'Loading district outlines…');
+    setMetricLoad({
+      active: true,
+      title: 'Loading district boundaries',
+      label: 'Downloading nationwide district mesh…',
+    });
     try {
       let features = await idbGet('districts');
       if (!features) {
@@ -6209,19 +6226,21 @@
         allDistrictsFc = { type: 'FeatureCollection', features };
         if (map.getSource('districts-all')) map.getSource('districts-all').setData(allDistrictsFc);
       }
-    } catch (_) { /* leave empty */ }
 
-    reportProgress(94, 'Refreshing map layers…');
-    // Light refresh — avoid a full render (that re-fetches schools).
-    applySelectionFilter();
-    applyFilters();
-    if (completenessLoaded && opts.onCompleteness) opts.onCompleteness(completenessSummary());
-    if (isChangeMetric(colorMetric)) ensureChangeMetrics();
-    else if (colorMetric) ensureNationwideMetrics();
-    if (opts.onDataRanges && !(lastFilters && lastFilters.state)) {
-      opts.onDataRanges({ districts: computeRangeFc(allDistrictsFc, 'enrollment') });
+      reportProgress(94, 'Refreshing map layers…');
+      applySelectionFilter();
+      applyFilters();
+      if (completenessLoaded && opts.onCompleteness) opts.onCompleteness(completenessSummary());
+      if (isChangeMetric(colorMetric)) ensureChangeMetrics();
+      else if (colorMetric) ensureNationwideMetrics();
+      if (opts.onDataRanges && !(lastFilters && lastFilters.state)) {
+        opts.onDataRanges({ districts: computeRangeFc(allDistrictsFc, 'enrollment') });
+      }
+      reportProgress(100, allDistrictsFc.features.length ? 'Map ready' : 'District mesh unavailable');
+    } catch (_) { /* leave empty */ }
+    finally {
+      setMetricLoad({ active: false });
     }
-    reportProgress(100, 'Map ready');
   }
 
   // States first (fast). District mesh is heavy — only kick immediately when
@@ -6234,7 +6253,7 @@
       kickNationwideDistricts();
     } else {
       setTimeout(() => {
-        if (!nationwideDistrictsStarted) kickNationwideDistricts();
+        if (!allDistrictsFc.features.length) kickNationwideDistricts();
       }, 4500);
     }
   }

@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
+import { corsPreflight, jsonResponse, textResponse } from "../_shared/cors.ts";
 import {
   escapeHtml,
   getAdminNotifyEmail,
@@ -108,40 +109,36 @@ function buildUserEmail(body: UserUpdatePayload) {
 }
 
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return corsPreflight();
   if (req.method !== "POST") {
-    return new Response("Method not allowed", { status: 405 });
+    return textResponse("Method not allowed", 405);
   }
 
   if (!(await isAuthorized(req))) {
-    return new Response("Unauthorized", { status: 401 });
+    return textResponse("Unauthorized", 401);
   }
 
   let body: UserUpdatePayload;
   try {
     body = await req.json();
   } catch {
-    return new Response("Invalid JSON body", { status: 400 });
+    return textResponse("Invalid JSON body", 400);
   }
 
   const toEmail = body.email?.trim();
   if (!toEmail) {
-    return new Response("Recipient email is required", { status: 400 });
+    return textResponse("Recipient email is required", 400);
   }
 
   if (!body.changes?.length) {
-    return new Response(JSON.stringify({ ok: true, skipped: true }), {
-      headers: { "Content-Type": "application/json" },
-    });
+    return jsonResponse({ ok: true, skipped: true });
   }
 
   const { subject, html } = buildUserEmail(body);
   const userResult = await sendMail(toEmail, subject, html);
 
   if (userResult.ok) {
-    return new Response(
-      JSON.stringify({ ok: true, to: toEmail, via: userResult.via }),
-      { headers: { "Content-Type": "application/json" } },
-    );
+    return jsonResponse({ ok: true, to: toEmail, via: userResult.via });
   }
 
   console.error("User notify failed:", userResult.error, "to:", toEmail);
@@ -161,17 +158,14 @@ Deno.serve(async (req) => {
   );
 
   if (fallbackResult.ok) {
-    return new Response(
-      JSON.stringify({
-        ok: true,
-        to: toEmail,
-        delivered_to: adminEmail,
-        forwarded: true,
-        via: fallbackResult.via,
-      }),
-      { headers: { "Content-Type": "application/json" } },
-    );
+    return jsonResponse({
+      ok: true,
+      to: toEmail,
+      delivered_to: adminEmail,
+      forwarded: true,
+      via: fallbackResult.via,
+    });
   }
 
-  return new Response(userResult.error, { status: 502 });
+  return textResponse(userResult.error, 502);
 });

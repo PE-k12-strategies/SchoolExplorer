@@ -228,6 +228,13 @@
         </div>
       </header>
 
+      <div class="data-subtabs" role="tablist" aria-label="Data sections">
+        <button type="button" class="data-subtab is-active" data-data-panel="overview" aria-selected="true">Overview</button>
+        <button type="button" class="data-subtab" data-data-panel="analysis" aria-selected="false">Analysis</button>
+      </div>
+
+      <div id="data-overview-panel" class="data-subpanel">
+
       <section class="kpi-grid kpi-grid-metrics" id="data-kpi-grid">
         <div class="kpi-card" id="kpi-schools-card"><div class="label" id="kpi-schools-label">Schools</div><div class="value" id="kpi-schools">—</div></div>
         <div class="kpi-card" id="kpi-school-enroll-card"><div class="label" id="kpi-school-enroll-label">School enrollment</div><div class="value" id="kpi-school-enrollment">—</div></div>
@@ -358,6 +365,71 @@
           </table>
         </div>
       </section>
+
+      </div><!-- /data-overview-panel -->
+
+      <div id="data-analysis-panel" class="data-subpanel hidden" hidden>
+        <p class="tier-desc" id="analysis-desc">
+          Compare districts side-by-side, or see schools that opened or closed between two years.
+          Pick a state (and optionally districts) in the filters above, then choose years.
+        </p>
+
+        <div class="analysis-block">
+          <h3 class="panel-title">Compare districts</h3>
+          <p class="sync-meta" id="analysis-compare-hint">Select one or more districts in the District filter, or leave blank to compare all districts in scope.</p>
+          <div class="analysis-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="analysis-compare-run">Compare districts</button>
+            <span class="analysis-status sync-meta" id="analysis-compare-status" aria-live="polite"></span>
+          </div>
+          <div class="data-table-wrap">
+            <table class="data-table" id="analysis-compare-table">
+              <thead>
+                <tr>
+                  <th>District</th>
+                  <th>State</th>
+                  <th>Enrollment</th>
+                  <th>Change</th>
+                  <th>%</th>
+                  <th>Teachers FTE</th>
+                  <th>Staff FTE</th>
+                  <th>Stud/teacher</th>
+                </tr>
+              </thead>
+              <tbody id="analysis-compare-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="analysis-block">
+          <h3 class="panel-title">Schools opened &amp; closed</h3>
+          <p class="sync-meta" id="analysis-churn-hint">Requires a state and two school years (From → To in filters). Works best with one district selected.</p>
+          <div class="analysis-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="analysis-churn-run">Find opened / closed schools</button>
+            <span class="analysis-status sync-meta" id="analysis-churn-status" aria-live="polite"></span>
+          </div>
+          <div class="chart-grid">
+            <section class="panel">
+              <h4 class="panel-subtitle">Opened <span class="sync-meta" id="analysis-opened-count"></span></h4>
+              <div class="data-table-wrap analysis-table-scroll">
+                <table class="data-table">
+                  <thead><tr><th>School</th><th>NCES ID</th><th>Enrollment</th></tr></thead>
+                  <tbody id="analysis-opened-body"></tbody>
+                </table>
+              </div>
+            </section>
+            <section class="panel">
+              <h4 class="panel-subtitle">Closed <span class="sync-meta" id="analysis-closed-count"></span></h4>
+              <div class="data-table-wrap analysis-table-scroll">
+                <table class="data-table">
+                  <thead><tr><th>School</th><th>NCES ID</th><th>Last enrollment</th></tr></thead>
+                  <tbody id="analysis-closed-body"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+
     </section>
 
     <!-- Map: fullscreen explorer -->
@@ -2432,6 +2504,14 @@
           window.NcesMap.setBoundaryMode(mode);
           syncMapLayerControlVisibility();
           if (typeof updateChangeLegendVisibility === 'function') updateChangeLegendVisibility();
+          if (mode === 'districts') {
+            setMetricLoadUi({
+              active: true,
+              title: 'Loading district boundaries',
+              label: 'Downloading nationwide district mesh…',
+            });
+            setMapStatus('Districts on — loading boundaries…', { sticky: true, force: true });
+          }
         });
       }
       syncMapLayerControlVisibility({
@@ -8086,6 +8166,206 @@
       }
     }
 
+    function padLeaid(id) {
+      const s = String(id || '').replace(/\D/g, '');
+      if (!s) return '';
+      return s.length >= 7 ? s.padStart(7, '0') : s.padStart(7, '0');
+    }
+
+    function setDataSubpanel(panel) {
+      const overview = document.getElementById('data-overview-panel');
+      const analysis = document.getElementById('data-analysis-panel');
+      document.querySelectorAll('.data-subtab').forEach((btn) => {
+        const on = btn.getAttribute('data-data-panel') === panel;
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      if (overview) {
+        overview.hidden = panel !== 'overview';
+        overview.classList.toggle('hidden', panel !== 'overview');
+      }
+      if (analysis) {
+        analysis.hidden = panel !== 'analysis';
+        analysis.classList.toggle('hidden', panel !== 'analysis');
+      }
+    }
+
+    function wireDataSubtabs() {
+      if (document.body.dataset.dataSubtabsWired) return;
+      document.body.dataset.dataSubtabsWired = '1';
+      document.querySelectorAll('.data-subtab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setDataSubpanel(btn.getAttribute('data-data-panel') || 'overview');
+        });
+      });
+      document.getElementById('analysis-compare-run')?.addEventListener('click', () => {
+        runAnalysisCompare().catch((err) => {
+          const el = document.getElementById('analysis-compare-status');
+          if (el) el.textContent = err.message || String(err);
+        });
+      });
+      document.getElementById('analysis-churn-run')?.addEventListener('click', () => {
+        runAnalysisChurn().catch((err) => {
+          const el = document.getElementById('analysis-churn-status');
+          if (el) el.textContent = err.message || String(err);
+        });
+      });
+    }
+
+    async function runAnalysisCompare() {
+      const statusEl = document.getElementById('analysis-compare-status');
+      const bodyEl = document.getElementById('analysis-compare-body');
+      if (!bodyEl) return;
+      const f = getFilters();
+      const pair = changeYearPair(f.years);
+      const toYear = pair ? pair.to : Number(f.years[0] || NCES_CONFIG.defaultSchoolYear || 2024);
+      const fromYear = pair ? pair.from : toYear;
+      const scopes = (f.states && f.states.length)
+        ? f.states.slice()
+        : (f.state ? [f.state] : []);
+      const selected = getSelectedDistricts().map(padLeaid).filter(Boolean);
+
+      if (!scopes.length && !selected.length) {
+        if (statusEl) statusEl.textContent = 'Pick at least one state in the filters, or check specific districts.';
+        return;
+      }
+
+      if (statusEl) statusEl.textContent = 'Loading district metrics…';
+      bodyEl.innerHTML = '';
+
+      let rows = [];
+      if (scopes.length) {
+        const parts = await Promise.all(scopes.map((st) =>
+          fetchRpc('nces_map_metric_change', {
+            p_year_from: fromYear,
+            p_year_to: toYear,
+            p_state: st,
+          }).catch(() => [])
+        ));
+        parts.forEach((part) => { rows.push(...(part || [])); });
+      } else {
+        rows = await fetchRpc('nces_map_metric_change', {
+          p_year_from: fromYear,
+          p_year_to: toYear,
+          p_state: null,
+        }).catch(() => []);
+      }
+
+      if (selected.length) {
+        const pick = new Set(selected);
+        rows = rows.filter((r) => pick.has(padLeaid(r.leaid)));
+      }
+
+      rows.sort((a, b) => (Number(b.enrollment_to) || 0) - (Number(a.enrollment_to) || 0));
+
+      const fmt = (n) => (n == null || Number.isNaN(n) ? '—' : Number(n).toLocaleString());
+      const fmtRatio = (e, t) => {
+        const en = Number(e);
+        const te = Number(t);
+        if (!te) return '—';
+        return (en / te).toFixed(1);
+      };
+
+      bodyEl.innerHTML = rows.length
+        ? rows.map((r) => {
+          const fromEn = Number(r.enrollment_from) || 0;
+          const toEn = Number(r.enrollment_to) || 0;
+          const delta = toEn - fromEn;
+          const st = stateFromLeaid(r.leaid) || '—';
+          return `<tr>
+            <td>${escapeHtml(r.district_name || r.leaid || '—')}</td>
+            <td>${escapeHtml(st)}</td>
+            <td>${fmt(toEn)}</td>
+            <td class="${delta >= 0 ? 'is-pos' : 'is-neg'}">${delta >= 0 ? '+' : ''}${fmt(delta)}</td>
+            <td>${formatPct(fromEn, toEn)}</td>
+            <td>${fmt(r.teachers_to)}</td>
+            <td>${fmt(r.staff_to)}</td>
+            <td>${fmtRatio(toEn, r.teachers_to)}</td>
+          </tr>`;
+        }).join('')
+        : '<tr><td colspan="8">No districts in scope.</td></tr>';
+
+      if (statusEl) {
+        statusEl.textContent = pair
+          ? `${rows.length} district(s) · ${fromYear} → ${toYear}`
+          : `${rows.length} district(s) · ${toYear}`;
+      }
+    }
+
+    async function fetchSchoolDirectoryForYear(leaid, year) {
+      return fetchAllPages((from, to) =>
+        client.from('nces_school_directory')
+          .select('ncessch, school_name, leaid, enrollment, school_year')
+          .eq('leaid', padLeaid(leaid))
+          .eq('school_year', year)
+          .range(from, to)
+      );
+    }
+
+    async function runAnalysisChurn() {
+      const statusEl = document.getElementById('analysis-churn-status');
+      const openedBody = document.getElementById('analysis-opened-body');
+      const closedBody = document.getElementById('analysis-closed-body');
+      const openedCount = document.getElementById('analysis-opened-count');
+      const closedCountEl = document.getElementById('analysis-closed-count');
+      const f = getFilters();
+      const pair = changeYearPair(f.years);
+      if (!pair) {
+        if (statusEl) statusEl.textContent = 'Select two school years (From → To) in the year filter.';
+        return;
+      }
+
+      let leaids = getSelectedDistricts().map(padLeaid).filter(Boolean);
+      if (!leaids.length && f.leaid) leaids = [padLeaid(f.leaid)];
+      if (!leaids.length) {
+        if (statusEl) statusEl.textContent = 'Select one or more districts for open/close analysis.';
+        return;
+      }
+
+      if (statusEl) statusEl.textContent = 'Loading school directories…';
+      if (openedBody) openedBody.innerHTML = '';
+      if (closedBody) closedBody.innerHTML = '';
+
+      const opened = [];
+      const closed = [];
+
+      for (const leaid of leaids) {
+        const [fromRows, toRows] = await Promise.all([
+          fetchSchoolDirectoryForYear(leaid, pair.from),
+          fetchSchoolDirectoryForYear(leaid, pair.to),
+        ]);
+        const fromMap = new Map((fromRows || []).map((s) => [String(s.ncessch), s]));
+        const toMap = new Map((toRows || []).map((s) => [String(s.ncessch), s]));
+        toMap.forEach((s, id) => {
+          if (!fromMap.has(id)) opened.push(s);
+        });
+        fromMap.forEach((s, id) => {
+          if (!toMap.has(id)) closed.push(s);
+        });
+      }
+
+      opened.sort((a, b) => String(a.school_name || '').localeCompare(String(b.school_name || '')));
+      closed.sort((a, b) => String(a.school_name || '').localeCompare(String(b.school_name || '')));
+
+      const rowHtml = (s, enrollLabel) =>
+        `<tr><td>${escapeHtml(s.school_name || '—')}</td><td>${escapeHtml(s.ncessch || '')}</td>`
+        + `<td>${enrollLabel != null ? Number(enrollLabel).toLocaleString() : '—'}</td></tr>`;
+
+      if (openedBody) {
+        openedBody.innerHTML = opened.length
+          ? opened.map((s) => rowHtml(s, s.enrollment)).join('')
+          : '<tr><td colspan="3">None opened in this period.</td></tr>';
+      }
+      if (closedBody) {
+        closedBody.innerHTML = closed.length
+          ? closed.map((s) => rowHtml(s, s.enrollment)).join('')
+          : '<tr><td colspan="3">None closed in this period.</td></tr>';
+      }
+      if (openedCount) openedCount.textContent = `(${opened.length})`;
+      if (closedCountEl) closedCountEl.textContent = `(${closed.length})`;
+      if (statusEl) statusEl.textContent = `${pair.from} → ${pair.to} · ${leaids.length} district(s)`;
+    }
+
     async function initFilters() {
       setLoading(true, 'Preparing filters…');
       try {
@@ -8105,6 +8385,7 @@
         fillYearFilter();
         updateScopeNote();
         updateDataStatusBanner();
+        wireDataSubtabs();
       } finally {
         setLoading(false);
       }

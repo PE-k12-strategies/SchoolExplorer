@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { corsPreflight, jsonResponse, textResponse } from "../_shared/cors.ts";
 import {
   escapeHtml,
   getAdminNotifyEmail,
@@ -20,20 +21,21 @@ interface SignupPayload {
 }
 
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return corsPreflight();
   if (req.method !== "POST") {
-    return new Response("Method not allowed", { status: 405 });
+    return textResponse("Method not allowed", 405);
   }
 
   const secret = req.headers.get("x-notify-secret");
   if (!NOTIFY_SECRET || secret !== NOTIFY_SECRET) {
-    return new Response("Unauthorized", { status: 401 });
+    return textResponse("Unauthorized", 401);
   }
 
   let body: SignupPayload;
   try {
     body = await req.json();
   } catch {
-    return new Response("Invalid JSON body", { status: 400 });
+    return textResponse("Invalid JSON body", 400);
   }
 
   const name = body.name?.trim() || "Unknown";
@@ -67,17 +69,14 @@ Deno.serve(async (req) => {
 
   if (!result.ok) {
     console.error("Admin signup notify failed:", result.error);
-    return new Response(result.error, { status: 502 });
+    return textResponse(result.error, 502);
   }
 
-  return new Response(
-    JSON.stringify({
-      ok: true,
-      to: notifyEmail,
-      admin: ADMIN_EMAIL,
-      via: result.via,
-      id: "id" in result ? result.id : undefined,
-    }),
-    { headers: { "Content-Type": "application/json" } },
-  );
+  return jsonResponse({
+    ok: true,
+    to: notifyEmail,
+    admin: ADMIN_EMAIL,
+    via: result.via,
+    id: "id" in result ? result.id : undefined,
+  });
 });

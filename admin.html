@@ -311,7 +311,11 @@
       } else if (result.ok) {
         showMessage(`Saved. Email sent to ${email} with a summary of changes.`, 'success');
       } else {
-        showMessage(`Saved, but email failed: ${result.error}`, 'warning');
+        showMessage(
+          `Saved in database, but notification email failed (${result.error}). `
+          + 'Redeploy notify-user-update Edge Function if this persists.',
+          'warning'
+        );
       }
     }
 
@@ -332,6 +336,7 @@
             headers: {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${session.access_token}`,
+              apikey: window.SUPABASE_ANON_KEY,
             },
             body: JSON.stringify({
               name: after.Name,

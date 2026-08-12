@@ -1061,6 +1061,57 @@
   max-width: 72ch;
 }
 
+.data-subtabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.data-subtab {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--muted);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.data-subtab.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.analysis-block {
+  margin-bottom: 24px;
+}
+
+.analysis-block .panel-subtitle {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.analysis-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 12px;
+}
+
+.analysis-status {
+  min-height: 1.2em;
+}
+
+.analysis-table-scroll {
+  max-height: 320px;
+  overflow: auto;
+}
+
 .data-tier-unified,
 .school-tier {
   border-left: 4px solid #1b7f4a;

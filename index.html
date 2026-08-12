@@ -115,6 +115,22 @@
     </section>
   </main>
 
+  <dialog id="signup-confirm-dialog" class="signup-dialog">
+    <form method="dialog" class="signup-dialog-inner">
+      <h2>Check your email</h2>
+      <p>
+        We sent a confirmation link to the address you entered. Open that email and click the link
+        to verify your account <strong>before</strong> signing in.
+      </p>
+      <p class="subtitle" style="margin-bottom: 16px;">
+        After your email is confirmed, an administrator at
+        <strong>k12strategies@perkinseastman.com</strong> must approve your access.
+        You will receive another email when you are approved.
+      </p>
+      <button type="submit" class="btn">Got it</button>
+    </form>
+  </dialog>
+
   <script src="js/config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8"></script>
   <script>
@@ -157,6 +173,11 @@
     }
 
     document.getElementById('dashboard-link').href = dashboardHref();
+
+    function showSignupConfirmDialog() {
+      const dlg = document.getElementById('signup-confirm-dialog');
+      if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+    }
 
     function formatTitle(value) {
       const match = window.TITLE_OPTIONS.find((t) => t.value === value);
@@ -450,8 +471,9 @@
       }
 
       if (data.user && !data.session) {
+        showSignupConfirmDialog();
         showMessage(
-          'Request submitted. Check your email to confirm your address, then wait for administrator approval.',
+          'Request submitted. Confirm your email, then wait for administrator approval.',
           'success'
         );
         signupForm.reset();
@@ -460,6 +482,7 @@
       }
 
       if (data.user) {
+        showSignupConfirmDialog();
         showMessage(
           'Request submitted. Your account is pending approval from k12strategies@perkinseastman.com.',
           'success'
