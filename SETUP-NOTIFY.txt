@@ -33,8 +33,9 @@ Uses Office 365 SMTP (internal Perkins Eastman email) — no Resend DNS needed.
 
 3. Set Edge Function secrets
 
-   NOTIFY_SECRET   = pe-notify-8f3k2m9x7q1w5n4r6t
-   SMTP_HOST       = smtp.office365.com
+  NOTIFY_SECRET   = pe-notify-8f3k2m9x7q1w5n4r6t
+  NOTIFY_EMAIL    = k12strategies@perkinseastman.com
+  SMTP_HOST       = smtp.office365.com
    SMTP_PORT       = 587
    SMTP_USER       = k12strategies@perkinseastman.com   (or sender mailbox)
    SMTP_PASS       = your Microsoft app password

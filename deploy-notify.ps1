@@ -69,12 +69,13 @@ if ($LASTEXITCODE -ne 0) { throw "Function deploy failed" }
 Write-Host "Step 5: Setting Edge Function secrets..." -ForegroundColor Yellow
 npx supabase@latest functions secrets set `
   "NOTIFY_SECRET=$NotifySecret" `
+  "NOTIFY_EMAIL=k12strategies@perkinseastman.com" `
   "SMTP_HOST=smtp.office365.com" `
   "SMTP_PORT=587" `
   "SMTP_USER=$smtpUser" `
   "SMTP_PASS=$smtpPassPlain" `
   "SMTP_FROM=k12strategies@perkinseastman.com" `
-  $(if ($adminPageUrl) { "ADMIN_PAGE_URL=$adminPageUrl" }) `
+  $(if ($adminPageUrl) { "ADMIN_PAGE_URL=$adminPageUrl" } else { "ADMIN_PAGE_URL=https://pe-k12-strategies.github.io/SchoolExplorer/admin.html" }) `
   --project-ref $ProjectRef
 if ($LASTEXITCODE -ne 0) { throw "Setting secrets failed" }
 

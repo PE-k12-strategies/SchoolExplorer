@@ -52,6 +52,16 @@ h1 {
   line-height: 1.5;
 }
 
+.dashboard-entry {
+  margin: -12px 0 24px;
+}
+
+.dashboard-entry-link {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+}
+
 .tabs {
   display: flex;
   gap: 8px;

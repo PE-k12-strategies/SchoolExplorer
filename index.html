@@ -16,6 +16,11 @@
         Sign in to access the Perkins Eastman District Explorer.
         New accounts require approval from <strong>k12strategies@perkinseastman.com</strong>.
       </p>
+      <p class="dashboard-entry">
+        <a id="dashboard-link" href="nces.html" class="btn btn-secondary dashboard-entry-link">
+          Open District Explorer dashboard
+        </a>
+      </p>
 
       <div id="auth-section">
         <div class="tabs">
@@ -145,6 +150,14 @@
     document.getElementById('app-url-hint').textContent =
       window.getAppUrl('').replace(/\/$/, '') || 'http://localhost:3000';
 
+    function dashboardHref() {
+      const host = window.location.hostname;
+      if (host === 'localhost' || host === '127.0.0.1') return 'nces.html';
+      return window.getAppUrl('nces.html');
+    }
+
+    document.getElementById('dashboard-link').href = dashboardHref();
+
     function formatTitle(value) {
       const match = window.TITLE_OPTIONS.find((t) => t.value === value);
       return match ? match.label : value || '—';
@@ -191,12 +204,6 @@
       } finally {
         profileInFlight = null;
       }
-    }
-
-    function dashboardHref() {
-      const host = window.location.hostname;
-      if (host === 'localhost' || host === '127.0.0.1') return 'nces.html';
-      return window.getAppUrl('nces.html');
     }
 
     function withTimeout(promise, ms, label) {

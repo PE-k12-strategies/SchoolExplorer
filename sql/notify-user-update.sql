@@ -54,30 +54,35 @@ begin
     return new;
   end if;
 
-  select decrypted_secret
-  into notify_secret
-  from vault.decrypted_secrets
-  where name = 'notify_secret'
-  limit 1;
+  begin
+    select decrypted_secret
+    into notify_secret
+    from vault.decrypted_secrets
+    where name = 'notify_secret'
+    limit 1;
 
-  if notify_secret is null then
-    raise warning 'notify_secret not found in vault — profile update email not sent';
-    return new;
-  end if;
+    if notify_secret is null then
+      raise warning 'notify_secret not found in vault — profile update email not sent';
+      return new;
+    end if;
 
-  select net.http_post(
-    url := 'https://jmmrsetieidkwycnfvkm.supabase.co/functions/v1/notify-user-update',
-    headers := jsonb_build_object(
-      'Content-Type', 'application/json',
-      'x-notify-secret', notify_secret
-    ),
-    body := jsonb_build_object(
-      'name', new."Name",
-      'email', new."E_Mail",
-      'updated_by', coalesce(new.approved_by, 'an administrator'),
-      'changes', changes
-    )
-  ) into request_id;
+    select net.http_post(
+      url := 'https://jmmrsetieidkwycnfvkm.supabase.co/functions/v1/notify-user-update',
+      headers := jsonb_build_object(
+        'Content-Type', 'application/json',
+        'x-notify-secret', notify_secret
+      ),
+      body := jsonb_build_object(
+        'name', new."Name",
+        'email', new."E_Mail",
+        'updated_by', coalesce(new.approved_by, 'an administrator'),
+        'changes', changes
+      )
+    ) into request_id;
+  exception
+    when others then
+      raise warning 'notify_user_on_profile_change failed: %', sqlerrm;
+  end;
 
   return new;
 end;

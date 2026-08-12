@@ -1,16 +1,18 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
+import {
+  escapeHtml,
+  getAdminNotifyEmail,
+  sendMail,
+} from "../_shared/mail.ts";
 
 const ADMIN_EMAIL = "k12strategies@perkinseastman.com";
-const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 const NOTIFY_SECRET = Deno.env.get("NOTIFY_SECRET");
-const FROM_EMAIL = Deno.env.get("FROM_EMAIL") ?? "PE Dashboards <onboarding@resend.dev>";
 const APP_BASE =
   (Deno.env.get("APP_BASE_URL") ?? Deno.env.get("INDEX_PAGE_URL") ??
     "https://pe-k12-strategies.github.io/SchoolExplorer").replace(/\/$/, "");
 const INDEX_PAGE_URL = Deno.env.get("INDEX_PAGE_URL") || `${APP_BASE}/index.html`;
 const DASHBOARD_URL = Deno.env.get("DASHBOARD_URL") || `${APP_BASE}/nces.html`;
-const NOTIFY_EMAIL = Deno.env.get("NOTIFY_EMAIL") ?? "d.wieberdink@perkinseastman.com";
 
 interface ChangeRow {
   field?: string;
@@ -23,14 +25,6 @@ interface UserUpdatePayload {
   email?: string;
   updated_by?: string;
   changes?: ChangeRow[];
-}
-
-function escapeHtml(value: string): string {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 }
 
 async function isAuthorized(req: Request): Promise<boolean> {
@@ -49,24 +43,6 @@ async function isAuthorized(req: Request): Promise<boolean> {
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return false;
   return user.email === ADMIN_EMAIL;
-}
-
-async function sendEmail(to: string, subject: string, html: string) {
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${RESEND_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ from: FROM_EMAIL, to: [to], subject, html }),
-  });
-
-  if (!res.ok) {
-    return { ok: false as const, error: await res.text() };
-  }
-
-  const data = await res.json();
-  return { ok: true as const, id: data.id };
 }
 
 function isApproved(changes: ChangeRow[]): boolean {
@@ -140,10 +116,6 @@ Deno.serve(async (req) => {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  if (!RESEND_API_KEY) {
-    return new Response("RESEND_API_KEY is not configured", { status: 500 });
-  }
-
   let body: UserUpdatePayload;
   try {
     body = await req.json();
@@ -163,26 +135,27 @@ Deno.serve(async (req) => {
   }
 
   const { subject, html } = buildUserEmail(body);
-  const userResult = await sendEmail(toEmail, subject, html);
+  const userResult = await sendMail(toEmail, subject, html);
 
   if (userResult.ok) {
     return new Response(
-      JSON.stringify({ ok: true, to: toEmail, id: userResult.id }),
+      JSON.stringify({ ok: true, to: toEmail, via: userResult.via }),
       { headers: { "Content-Type": "application/json" } },
     );
   }
 
-  console.error("Resend error to user:", userResult.error, "to:", toEmail);
+  console.error("User notify failed:", userResult.error, "to:", toEmail);
 
+  const adminEmail = getAdminNotifyEmail();
   const fallbackHtml = `
     <h2>Profile update (could not deliver to user)</h2>
-    <p>Resend could not email <strong>${escapeHtml(toEmail)}</strong>. Please forward this to them.</p>
+    <p>Could not email <strong>${escapeHtml(toEmail)}</strong>. Please forward this to them.</p>
     ${html}
-    <p style="color:#666;font-size:12px;">Resend error: ${escapeHtml(userResult.error)}</p>
+    <p style="color:#666;font-size:12px;">Error: ${escapeHtml(userResult.error)}</p>
   `;
 
-  const fallbackResult = await sendEmail(
-    NOTIFY_EMAIL,
+  const fallbackResult = await sendMail(
+    adminEmail,
     `[Forward to ${toEmail}] ${subject}`,
     fallbackHtml,
   );
@@ -192,9 +165,9 @@ Deno.serve(async (req) => {
       JSON.stringify({
         ok: true,
         to: toEmail,
-        delivered_to: NOTIFY_EMAIL,
+        delivered_to: adminEmail,
         forwarded: true,
-        id: fallbackResult.id,
+        via: fallbackResult.via,
       }),
       { headers: { "Content-Type": "application/json" } },
     );

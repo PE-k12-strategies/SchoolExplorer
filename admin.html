@@ -16,6 +16,11 @@
         Manage identification and access for dashboard users.
         Admin: <strong>k12strategies@perkinseastman.com</strong>
       </p>
+      <p class="dashboard-entry">
+        <a id="dashboard-link" href="nces.html" class="btn btn-secondary dashboard-entry-link">
+          Open District Explorer dashboard
+        </a>
+      </p>
 
       <div id="gate-section">
         <p class="subtitle">Sign in with your admin account to continue.</p>
@@ -62,6 +67,9 @@
         <p>Signed in as <strong id="admin-email"></strong></p>
         <button type="button" class="btn btn-secondary" id="refresh-btn">Refresh</button>
         <button type="button" class="btn btn-secondary" id="admin-signout-btn">Sign Out</button>
+        <a id="dashboard-link-admin" href="nces.html" class="btn dashboard-entry-link" style="display: block; margin-top: 12px;">
+          Open District Explorer dashboard
+        </a>
 
         <h2 class="section-title">Pending requests</h2>
         <div id="pending-list" class="user-list"></div>
@@ -86,6 +94,16 @@
 
     const ROLES = window.ROLE_OPTIONS;
     const STATUSES = ['pending', 'approved', 'rejected'];
+
+    function dashboardHref() {
+      const host = window.location.hostname;
+      if (host === 'localhost' || host === '127.0.0.1') return 'nces.html';
+      return window.getAppUrl('nces.html');
+    }
+
+    document.getElementById('dashboard-link').href = dashboardHref();
+    const dashboardLinkAdmin = document.getElementById('dashboard-link-admin');
+    if (dashboardLinkAdmin) dashboardLinkAdmin.href = dashboardHref();
 
     function normalizedTitle(value) {
       if (value && window.TITLE_OPTIONS.some((t) => t.value === value)) {

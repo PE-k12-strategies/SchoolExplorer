@@ -28,13 +28,21 @@ Password: the password you chose in Step 1
 
 EMAIL ALERTS (separate from admin login)
 -----------------------------------------
-Until k12strategies@ has a real mailbox, signup alerts go to YOUR email
-(d.wieberdink@...) via Resend. The email says to sign in as k12strategies@ on
-admin.html.
+Signup alerts go to k12strategies@perkinseastman.com by default (NOTIFY_EMAIL).
 
-Edge Function secrets (Dashboard → notify-admin-signup → Secrets):
-  RESEND_API_KEY = your Resend key
+Preferred delivery: Office 365 SMTP via the notify-admin-signup Edge Function.
+Fallback: Resend if SMTP secrets are not set.
+
+Run .\deploy-notify.ps1 once, or set secrets manually in Supabase Dashboard
+→ Edge Functions → notify-admin-signup → Secrets:
+
   NOTIFY_SECRET  = pe-notify-8f3k2m9x7q1w5n4r6t
-  NOTIFY_EMAIL   = d.wieberdink@perkinseastman.com
+  NOTIFY_EMAIL   = k12strategies@perkinseastman.com
+  SMTP_HOST      = smtp.office365.com
+  SMTP_PORT      = 587
+  SMTP_USER      = k12strategies@perkinseastman.com
+  SMTP_PASS      = Microsoft app password for that mailbox
+  SMTP_FROM      = k12strategies@perkinseastman.com
+  ADMIN_PAGE_URL = https://pe-k12-strategies.github.io/SchoolExplorer/admin.html
 
-When k12strategies@ mailbox exists, change NOTIFY_EMAIL to k12strategies@...
+Then run sql/notify-admin-signup.sql in the Supabase SQL Editor (once).
