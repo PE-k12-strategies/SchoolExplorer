@@ -537,13 +537,24 @@
 
     // onAuthStateChange fires an INITIAL_SESSION event on subscribe, so it also
     // handles the initial page load — no separate getSession() call needed.
-    client.auth.onAuthStateChange(async (_event, session) => {
-      if (session?.user) {
-        await showSignedIn(session.user);
-      } else {
-        profileLoadedFor = null;
-        await showSignedOut();
-      }
+    //
+    // IMPORTANT: do not await Supabase calls inside this callback. supabase-js holds its
+    // auth lock while callbacks run, so queries made here wait on that same lock and stall
+    // until they time out (the profile card sat on "Loading"). Defer the work one tick so
+    // the callback returns and the lock is released first.
+    client.auth.onAuthStateChange((_event, session) => {
+      setTimeout(async () => {
+        try {
+          if (session?.user) {
+            await showSignedIn(session.user);
+          } else {
+            profileLoadedFor = null;
+            await showSignedOut();
+          }
+        } catch (err) {
+          console.warn('Auth state handler failed', err);
+        }
+      }, 0);
     });
   </script>
 </body>

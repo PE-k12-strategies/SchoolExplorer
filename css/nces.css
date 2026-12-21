@@ -1437,23 +1437,6 @@
   border-color: var(--primary);
 }
 
-.map-wrap.has-detail-open .map-chrome {
-  left: var(--map-detail-width, min(380px, 92vw));
-  right: 140px;
-}
-
-/* Keep scale + status clear of the left detail panel (just to its right). */
-.map-wrap.has-detail-open .map-status,
-.map-wrap.has-detail-open .map-bg-load {
-  left: calc(var(--map-detail-width, min(380px, 92vw)) + 12px);
-}
-
-.map-wrap.has-detail-open .mapboxgl-ctrl-bottom-left {
-  left: calc(var(--map-detail-width, min(380px, 92vw)) + 12px);
-  right: auto;
-  bottom: 8px;
-}
-
 @media (max-width: 900px) {
   .view-tabs {
     top: auto;
@@ -1468,24 +1451,9 @@
     right: 12px;
   }
 
-  .map-wrap.has-detail-open .map-chrome {
-    left: 12px;
-    right: 12px;
-  }
-
-  .map-wrap.has-detail-open .map-status,
-  .map-wrap.has-detail-open .map-bg-load {
-    left: 12px;
+  .map-status,
+  .map-bg-load {
     max-width: calc(100% - 100px);
-  }
-
-  .map-wrap.has-detail-open .map-school-load {
-    left: 50%;
-  }
-
-  .map-wrap.has-detail-open .mapboxgl-ctrl-bottom-left {
-    left: calc(var(--map-detail-width, min(380px, 92vw)) + 12px);
-    right: auto;
   }
 
   .map-cascade-field select {
@@ -1496,7 +1464,7 @@
   .dashboard-page.is-map-fullscreen .map-controls {
     position: fixed;
     top: auto;
-    bottom: 56px;
+    bottom: calc(var(--map-dock-h, 0px) + 56px);
     right: 12px;
     z-index: 40;
   }
@@ -1538,14 +1506,23 @@
   min-height: 480px;
   border-radius: 8px;
   overflow: hidden;
-  --map-detail-width: 380px;
+  /* Bottom dock: the canvas and bottom overlays lift by --map-dock-h when it is open. */
+  --map-dock-height: 300px;
+  --map-dock-h: 0px;
+}
+
+.map-wrap.has-detail-open {
+  --map-dock-h: var(--map-dock-height);
 }
 
 .nces-map {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: var(--map-dock-h, 0px);
   width: 100%;
-  height: 100%;
+  height: auto;
 }
 
 /* Distance scale — bottom-left; sits just right of the detail panel when open. */
@@ -2091,7 +2068,7 @@
 .map-color-legend-panel {
   position: absolute;
   right: 12px;
-  bottom: 12px;
+  bottom: calc(var(--map-dock-h, 0px) + 12px);
   z-index: 3;
   width: min(220px, calc(100% - 24px));
   background: rgba(255, 255, 255, 0.97);
@@ -2359,41 +2336,128 @@
   cursor: grabbing;
 }
 
-/* Edge-flush details panel — slides in from the left of the map */
+/* Bottom dock below the map canvas — Details and Data tabs. Hidden unless open;
+   the canvas shrinks by --map-dock-height while it is open (see .map-wrap above). */
 .map-detail-panel {
   position: absolute;
-  top: 0;
   left: 0;
+  right: 0;
   bottom: 0;
   z-index: 5;
-  width: var(--map-detail-width, min(380px, 92vw));
-  max-width: 92vw;
+  height: var(--map-dock-height, 300px);
+  min-height: 0;
   margin: 0;
   border: 0;
-  border-right: 1px solid var(--border);
+  border-top: 1px solid var(--border);
   border-radius: 0;
   background: rgba(255, 255, 255, 0.98);
-  box-shadow: 8px 0 24px rgba(15, 23, 42, 0.12);
-  display: flex;
+  box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.12);
+  display: none;
   flex-direction: column;
   overflow: hidden;
-  transform: translateX(-100%);
-  transition: transform 0.28s ease;
-  pointer-events: none;
 }
 
 .map-detail-panel.is-open {
-  transform: translateX(0);
-  pointer-events: auto;
+  display: flex;
 }
 
+/* Tabs in the dock header (Details / Data). */
+.map-dock-tabs {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+  margin-right: 8px;
+}
+
+.map-dock-tab {
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.map-dock-tab:hover {
+  color: var(--text);
+}
+
+.map-dock-tab.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.map-dock-tab:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Data pane: reuses the Data tab's KPI and grade panels (moved in by nces.html). */
+.map-detail-data-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  margin: 0;
+  padding: 10px 14px 14px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.map-detail-data-pane[hidden],
+.map-detail-body[hidden] {
+  display: none !important;
+}
+
+.map-dock-data-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.map-dock-data-note {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.map-dock-data-slot > .panel {
+  margin-bottom: 12px;
+}
+
+/* Dock Details: keep the KPI tiles on one row when the dock is wide (wrap only when needed). */
+.map-detail-body .map-kpi-grid {
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+}
+
+/* Narrow screens: the dock takes more of the viewport and the map keeps the rest. */
+@media (max-width: 900px) {
+  .map-wrap {
+    --map-dock-height: 45vh;
+  }
+
+  .map-detail-panel {
+    height: var(--map-dock-height, 45vh);
+  }
+
+  .map-dock-tabs {
+    margin-right: 4px;
+  }
+}
+
+/* Top-edge drag handle: drag up to make the dock taller. */
 .map-detail-resize {
   position: absolute;
   top: 0;
+  left: 0;
   right: 0;
-  width: 6px;
-  height: 100%;
-  cursor: col-resize;
+  height: 6px;
+  cursor: row-resize;
   z-index: 6;
   touch-action: none;
   background: transparent;
@@ -2402,11 +2466,11 @@
 .map-detail-resize::after {
   content: '';
   position: absolute;
-  top: 50%;
-  left: 1px;
-  width: 2px;
-  height: 48px;
-  margin-top: -24px;
+  left: 50%;
+  top: 1px;
+  width: 48px;
+  height: 2px;
+  margin-left: -24px;
   border-radius: 1px;
   background: rgba(15, 23, 42, 0.22);
   opacity: 0;
@@ -2419,12 +2483,8 @@ body.is-resizing-detail .map-detail-resize::after {
 }
 
 body.is-resizing-detail {
-  cursor: col-resize;
+  cursor: row-resize;
   user-select: none;
-}
-
-body.is-resizing-detail .map-detail-panel {
-  transition: none;
 }
 
 .map-detail-header {
@@ -2480,7 +2540,7 @@ body.is-resizing-detail .map-detail-panel {
 
 .map-status {
   position: absolute;
-  bottom: 44px; /* sits above the scale bar */
+  bottom: calc(var(--map-dock-h, 0px) + 44px); /* sits above the scale bar and the dock */
   left: 12px;
   z-index: 4;
   background: rgba(15, 23, 42, 0.82);
@@ -2515,10 +2575,6 @@ body.is-resizing-detail .map-detail-panel {
   font-size: 0.8rem;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
   pointer-events: none;
-}
-
-.map-wrap.has-detail-open .map-metric-load {
-  left: calc(50% + (var(--map-detail-width, 380px) / 2));
 }
 
 .map-metric-load.hidden {
@@ -2579,10 +2635,6 @@ body.is-resizing-detail .map-detail-panel {
   font-size: 0.8rem;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
   pointer-events: auto;
-}
-
-.map-wrap.has-detail-open .map-school-load {
-  left: calc(50% + (var(--map-detail-width, 380px) / 2));
 }
 
 .map-school-load.hidden {
@@ -2837,7 +2889,7 @@ body.is-resizing-detail .map-detail-panel {
 /* Background boundary/metric stages (after overlay dismisses). */
 .map-bg-load {
   position: absolute;
-  bottom: 56px;
+  bottom: calc(var(--map-dock-h, 0px) + 56px);
   left: 12px;
   z-index: 5;
   min-width: 180px;

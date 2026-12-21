@@ -452,14 +452,25 @@
         <div id="nces-map" class="nces-map"></div>
         <div class="map-flythrough-caption hidden" id="map-flythrough-caption" hidden aria-live="polite"></div>
 
-        <!-- Edge-flush details panel (slides in from the left) -->
-        <aside class="map-detail-panel" id="map-detail-panel" aria-label="Feature details">
+        <!-- Bottom dock under the map: Details and Data tabs (replaces the left slide-in panel) -->
+        <aside class="map-detail-panel" id="map-detail-panel" aria-label="Feature details and data">
           <div class="map-detail-header">
             <span class="map-detail-title" id="map-detail-title">Details</span>
+            <div class="map-dock-tabs" role="tablist" aria-label="Dock sections">
+              <button type="button" class="map-dock-tab is-active" role="tab" id="map-dock-tab-details" aria-selected="true" aria-controls="map-detail-body" data-dock-tab="details">Details</button>
+              <button type="button" class="map-dock-tab" role="tab" id="map-dock-tab-data" aria-selected="false" aria-controls="map-dock-data-pane" data-dock-tab="data">Data</button>
+            </div>
             <button type="button" class="map-detail-close" id="map-detail-close" aria-label="Close details">×</button>
           </div>
           <div class="map-detail-body" id="map-detail-body">
             <p class="map-detail-empty">Pick a state, district, or school — or click the map. Totals and grade change show here.</p>
+          </div>
+          <div class="map-detail-data-pane data-tier" id="map-dock-data-pane" role="tabpanel" aria-labelledby="map-dock-tab-data" hidden>
+            <div class="map-dock-data-head">
+              <span class="map-dock-data-note">KPIs and grade charts for the current filters.</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="map-dock-open-data">Open full Data view</button>
+            </div>
+            <div id="map-dock-data-slot" class="map-dock-data-slot"></div>
           </div>
         </aside>
 
@@ -1693,6 +1704,14 @@
       }
 
       applyTabFilterLock();
+
+      // Dock Data pane may be holding the KPI/grade panels; return them to the Data tab.
+      if (tab === 'data') restoreDockDataNodes();
+      // Back on the map with the dock's Data pane still selected: move the panels in again.
+      if (tab === 'map') {
+        const dockDataPane = document.getElementById('map-dock-data-pane');
+        if (dockDataPane && !dockDataPane.hidden) showDockTab('data');
+      }
 
       if (tab === 'map') {
         syncMapCascadeFromFilters();
@@ -3499,12 +3518,84 @@
       }
     }
 
+    // ---- Bottom dock (map view): Details / Data tabs -------------------------
+    // The Data pane reuses the existing KPI + grade panels by moving them into
+    // the dock (IDs stay the same, so all render code keeps working). They are
+    // moved back home before the top-level Data tab is shown.
+    const DOCK_DATA_NODE_IDS = ['data-kpi-grid', 'district-grade-panel', 'school-grade-panel'];
+
+    function moveDockDataNodes() {
+      const slot = document.getElementById('map-dock-data-slot');
+      if (!slot) return;
+      DOCK_DATA_NODE_IDS.forEach((id) => {
+        const node = document.getElementById(id);
+        if (!node || node.parentNode === slot) return;
+        if (!node.__dockHome) {
+          node.__dockHome = { parent: node.parentNode, next: node.nextSibling };
+        }
+        slot.appendChild(node);
+      });
+      // Chart.js keeps its instance but needs a resize once the container moves.
+      requestAnimationFrame(() => {
+        slot.querySelectorAll('canvas').forEach((canvas) => {
+          const chart = window.Chart && window.Chart.getChart ? window.Chart.getChart(canvas) : null;
+          if (chart) chart.resize();
+        });
+      });
+    }
+
+    function restoreDockDataNodes() {
+      DOCK_DATA_NODE_IDS.forEach((id) => {
+        const node = document.getElementById(id);
+        if (!node || !node.__dockHome) return;
+        const { parent, next } = node.__dockHome;
+        if (!parent) return;
+        parent.insertBefore(node, next && next.parentNode === parent ? next : null);
+      });
+    }
+
+    function showDockTab(name) {
+      const tab = name === 'data' ? 'data' : 'details';
+      const detailsPane = document.getElementById('map-detail-body');
+      const dataPane = document.getElementById('map-dock-data-pane');
+      if (!detailsPane || !dataPane) return;
+      detailsPane.hidden = tab !== 'details';
+      dataPane.hidden = tab !== 'data';
+      [['details', 'map-dock-tab-details'], ['data', 'map-dock-tab-data']].forEach(([key, id]) => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        const on = key === tab;
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      if (tab === 'data') {
+        moveDockDataNodes();
+        // Map view skips heavy chart loads; catch up when the Data pane opens.
+        if (chartsDataDirty) {
+          chartsDataDirty = false;
+          loadData();
+        } else if (typeof renderAll === 'function') {
+          requestAnimationFrame(() => renderAll());
+        }
+      } else {
+        restoreDockDataNodes();
+      }
+    }
+
+    window.NcesDock = { showTab: showDockTab };
+
     function wireDataTabs() {
       wireMapPanelToggle();
       document.querySelectorAll('.view-tab[data-view]').forEach((btn) => {
         btn.addEventListener('click', () => {
           setDataTab(btn.getAttribute('data-view') || 'data');
         });
+      });
+      document.querySelectorAll('.map-dock-tab[data-dock-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => showDockTab(btn.getAttribute('data-dock-tab')));
+      });
+      document.getElementById('map-dock-open-data')?.addEventListener('click', () => {
+        setDataTab('data');
       });
       setDataTab(getStoredDataTab(), { persist: false, rerender: false, initMap: false });
     }

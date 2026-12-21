@@ -1317,44 +1317,47 @@
     if (!deferResize) wireDetailResize();
   }
 
-  const DETAIL_WIDTH_MIN = 260;
-  const DETAIL_WIDTH_MAX = 640;
-  const DETAIL_WIDTH_DEFAULT = 380;
-  const DETAIL_WIDTH_KEY = 'nces-map-detail-width';
+  // The details/data panel is a bottom dock below the map canvas (see nces.html
+  // #map-detail-panel). Its height is stored per session; the canvas shrinks.
+  const DOCK_HEIGHT_MIN = 160;
+  const DOCK_HEIGHT_DEFAULT = 300;
+  const DOCK_HEIGHT_KEY = 'nces-map-dock-height';
 
-  function clampDetailWidth(px) {
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
-    const max = Math.min(DETAIL_WIDTH_MAX, Math.floor(vw * 0.92));
-    return Math.max(DETAIL_WIDTH_MIN, Math.min(max, Math.round(px)));
+  function clampDockHeight(px) {
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
+    const max = Math.max(DOCK_HEIGHT_MIN, Math.floor(vh * 0.8));
+    return Math.max(DOCK_HEIGHT_MIN, Math.min(max, Math.round(px)));
   }
 
-  function readStoredDetailWidth() {
+  /** Saved height for this session, or null so the CSS default applies. */
+  function readStoredDockHeight() {
     try {
-      const n = Number(sessionStorage.getItem(DETAIL_WIDTH_KEY));
-      if (Number.isFinite(n) && n > 0) return clampDetailWidth(n);
+      const n = Number(sessionStorage.getItem(DOCK_HEIGHT_KEY));
+      if (Number.isFinite(n) && n > 0) return clampDockHeight(n);
     } catch (_) { /* ignore */ }
-    return DETAIL_WIDTH_DEFAULT;
+    return null;
   }
 
-  function applyDetailWidth(px, { persist = true } = {}) {
-    const w = clampDetailWidth(px);
+  function applyDockHeight(px, { persist = true } = {}) {
+    const h = clampDockHeight(px);
     const wrap = detailPanel && detailPanel.closest('.map-wrap');
-    if (wrap) wrap.style.setProperty('--map-detail-width', `${w}px`);
-    if (detailPanel) detailPanel.style.width = `${w}px`;
+    if (wrap) wrap.style.setProperty('--map-dock-height', `${h}px`);
     if (persist) {
-      try { sessionStorage.setItem(DETAIL_WIDTH_KEY, String(w)); } catch (_) { /* ignore */ }
+      try { sessionStorage.setItem(DOCK_HEIGHT_KEY, String(h)); } catch (_) { /* ignore */ }
     }
     applyDetailCameraPadding();
-    if (map) {
+    // Canvas height changed with the dock — resize, but not during a flythrough.
+    if (map && !cameraLocked()) {
       try { map.resize(); } catch (_) { /* ignore */ }
     }
-    return w;
+    return h;
   }
 
   function wireDetailResize() {
     if (!detailPanel || detailPanel.dataset.resizeWired) return;
     detailPanel.dataset.resizeWired = '1';
-    applyDetailWidth(readStoredDetailWidth(), { persist: false });
+    const stored = readStoredDockHeight();
+    if (stored) applyDockHeight(stored, { persist: false });
 
     let handle = detailPanel.querySelector('.map-detail-resize');
     if (!handle) {
@@ -1362,26 +1365,27 @@
       handle.className = 'map-detail-resize';
       handle.title = 'Drag to resize';
       handle.setAttribute('role', 'separator');
-      handle.setAttribute('aria-orientation', 'vertical');
-      handle.setAttribute('aria-label', 'Resize details panel');
+      handle.setAttribute('aria-orientation', 'horizontal');
+      handle.setAttribute('aria-label', 'Resize bottom panel');
       detailPanel.appendChild(handle);
     }
 
     let dragging = false;
-    let startX = 0;
-    let startW = DETAIL_WIDTH_DEFAULT;
+    let startY = 0;
+    let startH = DOCK_HEIGHT_DEFAULT;
 
     const onMove = (ev) => {
       if (!dragging) return;
-      const x = ev.touches ? ev.touches[0].clientX : ev.clientX;
-      applyDetailWidth(startW + (x - startX), { persist: false });
+      const y = ev.touches ? ev.touches[0].clientY : ev.clientY;
+      // Dragging the top edge upward makes the dock taller.
+      applyDockHeight(startH - (y - startY), { persist: false });
     };
     const onUp = () => {
       if (!dragging) return;
       dragging = false;
       document.body.classList.remove('is-resizing-detail');
-      const w = detailPanel.getBoundingClientRect().width;
-      applyDetailWidth(w, { persist: true });
+      const h = detailPanel.getBoundingClientRect().height;
+      applyDockHeight(h, { persist: true });
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('touchmove', onMove);
@@ -1391,8 +1395,8 @@
       if (ev.button != null && ev.button !== 0) return;
       ev.preventDefault();
       dragging = true;
-      startX = ev.touches ? ev.touches[0].clientX : ev.clientX;
-      startW = detailPanel.getBoundingClientRect().width || readStoredDetailWidth();
+      startY = ev.touches ? ev.touches[0].clientY : ev.clientY;
+      startH = detailPanel.getBoundingClientRect().height || readStoredDockHeight() || DOCK_HEIGHT_DEFAULT;
       document.body.classList.add('is-resizing-detail');
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
@@ -1429,8 +1433,8 @@
   }
 
   /**
-   * Shift the map's visual center so fits / flyTo / pan stay clear of the
-   * left details panel (and don't land the selection under it).
+   * True while the flythrough or a scripted camera move owns the camera, so
+   * the dock open/close does not call resize() and recenter the view.
    */
   function cameraLocked() {
     return !!(global.__mapLockCamera || global.__mapSkipAutoFit);
@@ -1449,24 +1453,13 @@
     } catch (_) { /* ignore */ }
   }
 
+  /**
+   * The dock sits below the map canvas (the canvas shrinks instead of being
+   * covered), so the camera needs no side or bottom padding for it.
+   */
   function applyDetailCameraPadding() {
     if (!map || typeof map.setPadding !== 'function') return;
-    // Flythrough owns the camera — never shift padding underneath an easeTo.
-    if (cameraLocked()) {
-      try { map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); } catch (_) { /* ignore */ }
-      return;
-    }
-    try {
-      if (detailPanel && detailPanel.classList.contains('is-open')) {
-        const w = Math.round(
-          detailPanel.getBoundingClientRect().width
-          || Math.min(380, (typeof window !== 'undefined' ? window.innerWidth * 0.92 : 380))
-        );
-        map.setPadding({ top: 0, bottom: 0, left: w + 8, right: 0 });
-      } else {
-        map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-      }
-    } catch (_) { /* ignore */ }
+    try { map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); } catch (_) { /* ignore */ }
   }
 
   /** Extra inset inside the visible (padded) map area for fitBounds. */
@@ -1645,6 +1638,7 @@
     );
     if (detailEnabled()) {
       if (detailTitle) detailTitle.textContent = detailYearSuffix(d.title);
+      if (global.NcesDock) global.NcesDock.showTab('details');
       detailBody.innerHTML = `<div class="map-popup map-detail-card">${withLoading}</div>`;
       detailBody.setAttribute('data-has-content', '1');
       openDetail();
@@ -2691,6 +2685,7 @@
       }
       if (!n.ready) {
         if (detailTitle) detailTitle.textContent = detailYearSuffix('United States');
+        if (global.NcesDock) global.NcesDock.showTab('details');
         detailBody.innerHTML =
           '<p class="map-detail-empty">Loading nationwide totals…</p>';
         detailBody.setAttribute('data-has-content', '0');
