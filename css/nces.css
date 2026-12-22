@@ -1519,10 +1519,10 @@
   position: absolute;
   top: 0;
   left: 0;
-  right: 0;
-  bottom: var(--map-dock-h, 0px);
   width: 100%;
-  height: auto;
+  /* Explicit height: mapbox-gl.css loads later and sets position: relative on this
+     element, so top/bottom offsets cannot size it (height: auto collapses to 0). */
+  height: calc(100% - var(--map-dock-h, 0px));
 }
 
 /* Distance scale — bottom-left; sits just right of the detail panel when open. */
@@ -2430,9 +2430,53 @@
   margin-bottom: 12px;
 }
 
-/* Dock Details: keep the KPI tiles on one row when the dock is wide (wrap only when needed). */
-.map-detail-body .map-kpi-grid {
-  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+/* Dock Details: KPI tiles on one compact row, then panels side by side below.
+   Any .map-grade-slot, .map-change-slot, .map-change-block or .map-dock-panel placed
+   directly in the card takes one column, so new panels line up next to the others. */
+.map-detail-body .map-detail-card {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 440px));
+  gap: 0 20px;
+  align-items: start;
+}
+
+.map-detail-body .map-detail-card > * {
+  grid-column: 1 / -1;
+}
+
+.map-detail-body .map-detail-card > .map-grade-slot,
+.map-detail-body .map-detail-card > .map-change-slot,
+.map-detail-body .map-detail-card > .map-change-block,
+.map-detail-body .map-detail-card > .map-dock-panel {
+  grid-column: auto;
+  min-width: 0;
+  margin: 6px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.map-detail-body .map-detail-card > .map-change-block.is-active-change {
+  background: rgba(239, 246, 255, 0.55);
+}
+
+.map-detail-body .map-detail-card > .map-grade-slot:empty,
+.map-detail-body .map-detail-card > .map-change-slot:empty {
+  display: none;
+}
+
+.map-detail-body .map-detail-card > .map-kpi-grid {
+  grid-template-columns: repeat(auto-fit, minmax(118px, 170px));
+}
+
+.map-detail-body .map-change-block .map-kpi-grid {
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+}
+
+.map-detail-body .map-detail-card > .map-popup-btn {
+  width: auto;
+  justify-self: start;
 }
 
 /* Narrow screens: the dock takes more of the viewport and the map keeps the rest. */
