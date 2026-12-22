@@ -2362,10 +2362,23 @@
 }
 
 /* Tabs in the dock header (Details / Data). */
+.map-dock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.map-dock-actions .map-popup-btn {
+  width: auto;
+  margin: 0;
+  white-space: nowrap;
+}
+
 .map-dock-tabs {
   display: inline-flex;
   gap: 4px;
-  margin-left: auto;
   margin-right: 8px;
 }
 
@@ -2474,9 +2487,51 @@
   grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
 }
 
-.map-detail-body .map-detail-card > .map-popup-btn {
-  width: auto;
-  justify-self: start;
+.map-detail-body .map-level-row {
+  grid-template-columns: 104px 1fr 56px;
+}
+
+.map-detail-body .map-grade-row:not(.map-level-row) {
+  grid-template-columns: 28px 1fr minmax(40px, max-content);
+}
+
+.map-detail-body .map-card-note {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.map-trend {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 4px 0;
+}
+
+.map-trend polyline {
+  fill: none;
+  stroke: #0f4c81;
+  stroke-width: 2;
+}
+
+.map-trend circle {
+  fill: #0f4c81;
+}
+
+.map-trend text {
+  font-size: 10px;
+  text-anchor: middle;
+  fill: var(--muted);
+}
+
+.map-trend .is-value {
+  font-weight: 700;
+  fill: var(--text);
+}
+
+/* With the panel open, keep the admin link clear of the cards (they fill from the left). */
+.dashboard-page.is-map-fullscreen:has(.map-wrap.has-detail-open) .admin-approvals-link {
+  left: auto;
+  right: 16px;
 }
 
 /* Narrow screens: the dock takes more of the viewport and the map keeps the rest. */
@@ -2565,7 +2620,7 @@ body.is-resizing-detail {
 }
 
 .map-detail-body {
-  padding: 12px 14px;
+  padding: 12px 14px 56px;
   overflow: auto;
   flex: 1 1 auto;
   min-height: 0;

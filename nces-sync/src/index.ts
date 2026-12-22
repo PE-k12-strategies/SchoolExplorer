@@ -1,8 +1,9 @@
 import 'dotenv/config';
-import { createLogger } from './lib/logger';
-import { createServiceClient } from './lib/supabase-client';
-import { SYNC_CONFIG } from './config/sync-config';
-import { runSync } from './sync/run-sync';
+import { createLogger } from './lib/logger.js';
+import { createServiceClient } from './lib/supabase-client.js';
+import { SYNC_CONFIG } from './config/sync-config.js';
+import { runSync } from './sync/run-sync.js';
+import { refreshStateRollup } from './sync/state-rollup.js';
 
 function parseArgs(argv: string[]) {
   let leaid: string | undefined;
@@ -143,6 +144,8 @@ async function main() {
     totalUpserted: summary.totalUpserted,
     hadErrors: summary.hadErrors,
   });
+
+  if (summary.totalUpserted > 0) await refreshStateRollup(supabase, logger);
 
   if (summary.hadErrors && summary.totalUpserted === 0) process.exit(1);
   if (summary.hadErrors) {

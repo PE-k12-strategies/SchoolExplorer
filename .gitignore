@@ -9,6 +9,7 @@ js/nces-config.local.js
 # Dependencies
 node_modules/
 nces-sync/node_modules/
+nces-sync/dist/
 
 # OS / editor
 .DS_Store

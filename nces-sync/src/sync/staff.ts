@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DistrictConfig } from '../config/districts';
-import type { Logger } from '../lib/logger';
-import type { DistrictDirectoryRow, SyncResult } from '../lib/types';
-import { upsertBatched } from '../lib/supabase-client';
+import type { DistrictConfig } from '../config/districts.js';
+import type { Logger } from '../lib/logger.js';
+import type { DistrictDirectoryRow, SyncResult } from '../lib/types.js';
+import { upsertBatched } from '../lib/supabase-client.js';
 
 /**
  * CCD does not expose a separate district staff endpoint.

@@ -1,5 +1,5 @@
-import type { Logger } from './logger';
-import type { ApiPage } from './types';
+import type { Logger } from './logger.js';
+import type { ApiPage } from './types.js';
 
 export interface EducationDataClientOptions {
   baseUrl?: string;

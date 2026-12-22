@@ -1,19 +1,19 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { SYNC_CONFIG } from '../config/sync-config';
-import { EducationDataClient } from '../lib/education-data-client';
-import type { Logger } from '../lib/logger';
-import type { DistrictDirectoryRow, SyncResult } from '../lib/types';
+import { SYNC_CONFIG } from '../config/sync-config.js';
+import { EducationDataClient } from '../lib/education-data-client.js';
+import type { Logger } from '../lib/logger.js';
+import type { DistrictDirectoryRow, SyncResult } from '../lib/types.js';
 import {
   discoverDistrictsForStates,
   loadDistrictsFromDb,
   resolveStateList,
   type DistrictRecord,
-} from './discover-districts';
-import { syncDistrictDirectory } from './district-directory';
-import { syncDistrictEnrollment, syncSchoolEnrollment } from './enrollment';
-import { syncDistrictFinance } from './finance';
-import { syncSchoolDirectory } from './school-directory';
-import { syncDistrictStaffFromDirectory } from './staff';
+} from './discover-districts.js';
+import { syncDistrictDirectory } from './district-directory.js';
+import { syncDistrictEnrollment, syncSchoolEnrollment } from './enrollment.js';
+import { syncDistrictFinance } from './finance.js';
+import { syncSchoolDirectory } from './school-directory.js';
+import { syncDistrictStaffFromDirectory } from './staff.js';
 
 export interface RunSyncOptions {
   leaid?: string;

@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DistrictConfig } from '../config/districts';
-import type { EducationDataClient } from '../lib/education-data-client';
-import type { Logger } from '../lib/logger';
-import type { SchoolDirectoryRow, SyncResult } from '../lib/types';
-import { upsertBatched } from '../lib/supabase-client';
+import type { DistrictConfig } from '../config/districts.js';
+import type { EducationDataClient } from '../lib/education-data-client.js';
+import type { Logger } from '../lib/logger.js';
+import type { SchoolDirectoryRow, SyncResult } from '../lib/types.js';
+import { upsertBatched } from '../lib/supabase-client.js';
 
 export async function syncSchoolDirectory(
   api: EducationDataClient,

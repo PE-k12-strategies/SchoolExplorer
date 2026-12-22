@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ENROLLMENT_GRADE_SLUGS, type DistrictConfig } from '../config/districts';
-import type { EducationDataClient } from '../lib/education-data-client';
-import type { Logger } from '../lib/logger';
-import type { EnrollmentRow, SyncResult } from '../lib/types';
-import { upsertBatched } from '../lib/supabase-client';
+import { ENROLLMENT_GRADE_SLUGS, type DistrictConfig } from '../config/districts.js';
+import type { EducationDataClient } from '../lib/education-data-client.js';
+import type { Logger } from '../lib/logger.js';
+import type { EnrollmentRow, SyncResult } from '../lib/types.js';
+import { upsertBatched } from '../lib/supabase-client.js';
 
 export async function syncSchoolEnrollment(
   api: EducationDataClient,

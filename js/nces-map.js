@@ -1569,8 +1569,235 @@
     return rows || [];
   }
 
+  // ---- Details cards: enrollment over time, by grade, schools by level --------
+  // scope = { type: 'us' } | { type: 'states', ids } | { type: 'districts', ids }
+  //       | { type: 'school', ids: [ncessch] }
+  // State and country figures come from nces_state_rollup (migration 020).
+  const scopeCache = new Map();
+  const DIRECTORY_YEARS = [...new Set(_cfgYears.map(Number))].sort((a, b) => a - b);
+
+  function cachedScope(key, load) {
+    if (!scopeCache.has(key)) {
+      const pending = load();
+      scopeCache.set(key, pending);
+      pending.catch(() => scopeCache.delete(key));
+    }
+    return scopeCache.get(key);
+  }
+
+  /** Read every page of a query (the API returns at most 1000 rows per call). */
+  async function readAll(build) {
+    const size = 1000;
+    const out = [];
+    for (let from = 0; ; from += size) {
+      const { data, error } = await build().range(from, from + size - 1);
+      if (error) throw error;
+      out.push(...(data || []));
+      if (!data || data.length < size) return out;
+    }
+  }
+
+  function chunkIds(ids) {
+    const out = [];
+    for (let i = 0; i < ids.length; i += 100) out.push(ids.slice(i, i + 100));
+    return out;
+  }
+
+  /** Sum rollup rows into [{ year, bucket, value }] for the country or chosen states. */
+  function rollupRows(scope, metric, years) {
+    const ids = scope.type === 'states' ? [...scope.ids].sort() : null;
+    return cachedScope(`rollup:${metric}:${years.join(',')}:${ids ? ids.join(',') : 'US'}`, async () => {
+      const rows = await readAll(() => {
+        let q = client.from('nces_state_rollup')
+          .select('state_code, school_year, bucket, value')
+          .eq('metric', metric)
+          .in('school_year', years);
+        if (ids) q = q.in('state_code', ids);
+        return q.order('state_code').order('school_year').order('bucket');
+      });
+      const sums = new Map();
+      rows.forEach((r) => {
+        const key = `${r.school_year}:${r.bucket}`;
+        const cur = sums.get(key) || { year: Number(r.school_year), bucket: Number(r.bucket), value: 0 };
+        cur.value += Number(r.value) || 0;
+        sums.set(key, cur);
+      });
+      return [...sums.values()];
+    });
+  }
+
+  async function loadTrend(scope) {
+    if (scope.type === 'us' || scope.type === 'states') {
+      return (await rollupRows(scope, 'total', DIRECTORY_YEARS))
+        .map((r) => ({ year: r.year, value: r.value }));
+    }
+    const ids = [...scope.ids].map(String).sort();
+    return cachedScope(`trend:${scope.type}:${ids.join(',')}`, async () => {
+      const isSchool = scope.type === 'school';
+      const idCol = isSchool ? 'ncessch' : 'leaid';
+      const sets = await Promise.all(chunkIds(ids).map((part) => readAll(() => client
+        .from(isSchool ? 'nces_school_directory' : 'nces_district_directory')
+        .select(`${idCol}, school_year, ${isSchool ? 'enrollment:raw_data->>enrollment' : 'enrollment'}`)
+        .in(idCol, part)
+        .in('school_year', DIRECTORY_YEARS)
+        .order(idCol)
+        .order('school_year'))));
+      const byYear = new Map();
+      sets.flat().forEach((r) => {
+        const v = Number(r.enrollment);
+        if (!(v > 0)) return;
+        byYear.set(Number(r.school_year), (byYear.get(Number(r.school_year)) || 0) + v);
+      });
+      return [...byYear].map(([year, value]) => ({ year, value }));
+    });
+  }
+
+  /** Number of schools per level: { 1, 2, 3, 4 } (4 = other / combined). */
+  async function loadLevels(scope, year) {
+    const counts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    if (scope.type === 'us' || scope.type === 'states') {
+      (await rollupRows(scope, 'level', [year])).forEach((r) => { counts[r.bucket] += r.value; });
+      return counts;
+    }
+    const ids = [...scope.ids].map(String).sort();
+    const rows = await cachedScope(`levels:${year}:${ids.join(',')}`, async () => (
+      await Promise.all(chunkIds(ids).map((part) => readAll(() => client
+        .from('nces_school_directory')
+        .select('ncessch, school_level')
+        .in('leaid', part)
+        .eq('school_year', year)
+        .order('ncessch'))))
+    ).flat());
+    rows.forEach((r) => {
+      const level = Number(r.school_level);
+      counts[level === 1 || level === 2 || level === 3 ? level : 4] += 1;
+    });
+    return counts;
+  }
+
+  function scopeErrorHtml(title, err) {
+    const missing = err && (err.code === 'PGRST205' || err.code === '42P01');
+    return `<div class="map-grade-title">${title}</div><div class="map-grade-empty">${missing
+      ? 'State and country totals are not set up yet (run 020_nces_state_rollup.sql).'
+      : 'Could not load this right now.'}</div>`;
+  }
+
+  function compactNum(v) {
+    if (v >= 1e6) return `${(v / 1e6).toFixed(v >= 1e7 ? 1 : 2)}M`;
+    if (v >= 1e4) return `${(v / 1e3).toFixed(v >= 1e5 ? 0 : 1)}K`;
+    return num(v);
+  }
+
+  function trendChartHtml(points) {
+    const title = '<div class="map-grade-title">Enrollment over time</div>';
+    const pts = (points || []).filter((p) => p.value > 0).sort((a, b) => a.year - b.year);
+    if (!pts.length) return `${title}<div class="map-grade-empty">No enrollment totals for these years</div>`;
+    const W = 400;
+    const H = 150;
+    const first = pts[0];
+    const last = pts[pts.length - 1];
+    const lo = Math.min(...pts.map((p) => p.value));
+    const hi = Math.max(...pts.map((p) => p.value));
+    // Show at least a 10% range so tiny changes do not look dramatic.
+    const span = Math.max(hi - lo, hi * 0.1);
+    const mid = (hi + lo) / 2;
+    const x = (year) => (last.year === first.year
+      ? W / 2
+      : 24 + ((year - first.year) / (last.year - first.year)) * (W - 48));
+    const y = (v) => 72 - ((v - mid) / span) * 72;
+    const line = pts.map((p) => `${x(p.year).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
+    const marks = pts.map((p) => {
+      const px = x(p.year).toFixed(1);
+      const py = y(p.value);
+      return `<g><title>${p.year}: ${num(p.value)}</title>`
+        + `<circle cx="${px}" cy="${py.toFixed(1)}" r="3.5"></circle>`
+        + `<text class="is-value" x="${px}" y="${(py - 9).toFixed(1)}">${compactNum(p.value)}</text>`
+        + `<text x="${px}" y="${H - 6}">${p.year}</text></g>`;
+    }).join('');
+    let change = '';
+    if (pts.length > 1) {
+      const d = last.value - first.value;
+      const sign = d > 0 ? '+' : '';
+      const cls = d > 0 ? 'is-up' : d < 0 ? 'is-down' : '';
+      change = `<div class="map-card-note">${first.year} to ${last.year}: `
+        + `<span class="map-grade-delta ${cls}">${sign}${num(d)} (${sign}${fmtPct((d / first.value) * 100)}%)</span></div>`;
+    }
+    return `${title}${change}<svg class="map-trend" viewBox="0 -20 ${W} ${H + 20}" role="img" aria-label="Enrollment by year">`
+      + `<polyline points="${line}"></polyline>${marks}</svg>`
+      + '<div class="map-card-note">Directory totals.</div>';
+  }
+
+  function levelsChartHtml(counts, year) {
+    const title = `<div class="map-grade-title">Schools by level · ${year}</div>`;
+    const total = counts[1] + counts[2] + counts[3] + counts[4];
+    if (!total) return `${title}<div class="map-grade-empty">No school list for ${year}</div>`;
+    const max = Math.max(counts[1], counts[2], counts[3], counts[4]);
+    const row = (label, n, pct, cls) => `<div class="map-grade-row map-level-row${cls}">`
+      + `<span class="map-grade-lbl">${label}</span>`
+      + `<span class="map-grade-bar"><i style="width:${pct}%"></i></span>`
+      + `<span class="map-grade-n">${num(n)}</span></div>`;
+    return title
+      + [1, 2, 3, 4].map((l) => row(LEVEL_LABELS[l], counts[l],
+        counts[l] ? Math.max(2, Math.round((counts[l] / max) * 100)) : 0, '')).join('')
+      + row('Total', total, 100, ' map-grade-total');
+  }
+
+  const GRADE_NOTE = '<div class="map-card-note">Grades 1–12 only. Pre-K and kindergarten are not loaded.</div>';
+
+  function gradeNote(rows) {
+    return (rows || []).length && !rows.some((r) => Number(r.grade) <= 0) ? GRADE_NOTE : '';
+  }
+
+  /** State / country grade rows in the same shape as the district and school calls. */
+  async function loadRollupGrades(args) {
+    const years = args.change ? [args.p_year_from, args.p_year_to] : [args.p_year];
+    const rows = await rollupRows(args.scope, 'grade', years.map(Number));
+    if (!args.change) {
+      return rows.map((r) => ({ grade: r.bucket, enrollment: r.value })).sort((a, b) => a.grade - b.grade);
+    }
+    return mergeGradeRows([rows.map((r) => ({
+      grade: r.bucket,
+      enrollment_from: r.year === Number(args.p_year_from) ? r.value : 0,
+      enrollment_to: r.year === Number(args.p_year_to) ? r.value : 0,
+    }))], true);
+  }
+
+  function scopeSlotsHtml(scope) {
+    return `<div class="map-dock-panel" data-scope-slot="trend"><div class="map-grade-empty">Loading enrollment over time…</div></div>${
+      scope.type === 'school' ? ''
+        : '<div class="map-dock-panel" data-scope-slot="levels"><div class="map-grade-empty">Loading schools by level…</div></div>'}`;
+  }
+
+  function loadScopeSlots(root, scope, year) {
+    if (!client) return;
+    const fill = (name, title, load) => {
+      const slot = root.querySelector(`[data-scope-slot="${name}"]`);
+      if (!slot) return;
+      load()
+        .then((html) => { if (slot.isConnected) slot.innerHTML = html; })
+        .catch((err) => {
+          console.warn(`${title} failed`, err);
+          if (slot.isConnected) slot.innerHTML = scopeErrorHtml(title, err);
+        });
+    };
+    fill('trend', 'Enrollment over time', async () => trendChartHtml(await loadTrend(scope)));
+    fill('levels', 'Schools by level', async () => levelsChartHtml(await loadLevels(scope, year), year));
+  }
+
   async function loadGradeIntoSlot(slot, args) {
     if (!slot || !client) return;
+    if (args && args.scope) {
+      try {
+        const rows = await loadRollupGrades(args);
+        const html = args.change
+          ? gradeChangeChartHtml(rows, args.p_year_from, args.p_year_to)
+          : gradeChartHtml(rows);
+        if (slot.isConnected) slot.innerHTML = html + gradeNote(rows);
+      } catch (err) {
+        if (slot.isConnected) slot.innerHTML = scopeErrorHtml('Enrollment by grade', err);
+      }
+      return;
+    }
     try {
       const leaids = (args && args.p_leaids && args.p_leaids.length)
         ? args.p_leaids
@@ -1578,7 +1805,7 @@
 
       if (args && args.change) {
         const rows = await loadGradeChangeRows(args);
-        if (slot.isConnected) slot.innerHTML = gradeChangeChartHtml(rows, args.p_year_from, args.p_year_to);
+        if (slot.isConnected) slot.innerHTML = gradeChangeChartHtml(rows, args.p_year_from, args.p_year_to) + gradeNote(rows);
         return;
       }
 
@@ -1597,7 +1824,7 @@
           p_year: args.p_year,
         });
       }
-      if (slot.isConnected) slot.innerHTML = gradeChartHtml(rows);
+      if (slot.isConnected) slot.innerHTML = gradeChartHtml(rows) + gradeNote(rows);
     } catch (_) {
       if (args && args.change && args.p_year_to != null) {
         try {
@@ -1618,7 +1845,13 @@
     }
   }
 
-  // Route a detail card to the left panel when present, else a map popup.
+  /** Buttons for the current selection, top right of the bottom panel. */
+  function setDockActions(html) {
+    const el = document.getElementById('map-dock-actions');
+    if (el) el.innerHTML = html || '';
+  }
+
+  // Route a detail card to the bottom panel when present, else a map popup.
   function detailYearSuffix(title) {
     const base = title || 'Details';
     if (changeYears.from != null && changeYears.to != null && changeYears.from !== changeYears.to) {
@@ -1639,11 +1872,13 @@
     if (detailEnabled()) {
       if (detailTitle) detailTitle.textContent = detailYearSuffix(d.title);
       if (global.NcesDock) global.NcesDock.showTab('details');
-      detailBody.innerHTML = `<div class="map-popup map-detail-card">${withLoading}</div>`;
+      setDockActions(d.actions);
+      detailBody.innerHTML = `<div class="map-popup map-detail-card">${withLoading}${d.scope ? scopeSlotsHtml(d.scope) : ''}</div>`;
       detailBody.setAttribute('data-has-content', '1');
       openDetail();
       if (d.grade) loadGradeIntoSlot(detailBody.querySelector('.map-grade-slot'), d.grade);
       if (d.loadChange) d.loadChange(detailBody.querySelector('.map-change-slot'));
+      if (d.scope) loadScopeSlots(detailBody, d.scope, d.scopeYear);
       if (d.afterPresent) d.afterPresent(detailBody);
       return;
     }
@@ -2231,6 +2466,8 @@
     present(lngLat, {
       title: p.school_name || p.ncessch,
       width: '360px',
+      scope: { type: 'school', ids: [String(p.ncessch)] },
+      scopeYear: year,
       grade: useGradeChange
         ? {
           change: true,
@@ -2686,6 +2923,7 @@
       if (!n.ready) {
         if (detailTitle) detailTitle.textContent = detailYearSuffix('United States');
         if (global.NcesDock) global.NcesDock.showTab('details');
+        setDockActions('');
         detailBody.innerHTML =
           '<p class="map-detail-empty">Loading nationwide totals…</p>';
         detailBody.setAttribute('data-has-content', '0');
@@ -2694,6 +2932,11 @@
       present(lngLat || (map && map.getCenter()), {
         title: 'United States',
         width: '360px',
+        scope: { type: 'us' },
+        scopeYear: Number(useGradeChange ? yTo : resolveMetricYear()),
+        grade: useGradeChange
+          ? { scope: { type: 'us' }, change: true, p_year_from: yFrom, p_year_to: yTo }
+          : { scope: { type: 'us' }, p_year: resolveMetricYear() },
         html: `
           <div class="map-kpi-grid">
             <div><span>States</span><b>${num(n.stateCount)}</b></div>
@@ -2704,11 +2947,12 @@
             <div><span>Staff FTE</span><b>${n.staff != null ? fmtFte(n.staff) : 'n/a'}</b></div>
             <div><span>Stud / teacher</span><b>${n.ratio != null ? n.ratio : 'n/a'}</b></div>
           </div>
-          ${changeHtml}
-          <p class="map-detail-empty" style="margin-top:10px">
+          <p class="map-detail-empty">
             Combined totals for all states · ${resolveMetricYear()}.
             Click a state to drill in.
-          </p>`,
+          </p>
+          ${changeHtml}
+          <div class="map-grade-slot"><!--GRADE_CHART--></div>`,
       });
       return;
     }
@@ -2783,7 +3027,9 @@
           p_ncessch: null,
           p_year: year,
         })
-      : null;
+      : (useGradeChange
+        ? { scope: { type: 'states', ids: s.states.map((st) => st.code) }, change: true, p_year_from: yFrom, p_year_to: yTo }
+        : { scope: { type: 'states', ids: s.states.map((st) => st.code) }, p_year: year });
 
     const missingYearNote = (!useGradeChange && s.count === 1 && !s.stateCount
       && (s.enrollment == null || s.enrollment === 0)
@@ -2795,6 +3041,11 @@
       title,
       width: '360px',
       grade: gradeArgs,
+      scope: s.stateCount
+        ? { type: 'states', ids: s.states.map((st) => st.code) }
+        : { type: 'districts', ids: districtLeaids.map(padLeaid) },
+      scopeYear: Number(useGradeChange ? yTo : year),
+      actions: `${openBtn}<button type="button" class="map-popup-btn" data-clear-map-selection="1">Clear selection</button>`,
       afterPresent: (!useGradeChange && districtLeaids.length === 1)
         ? (root) => refreshDistrictDetailForYear(districtLeaids[0], year, root)
         : null,
@@ -2805,16 +3056,16 @@
           <div><span>Schools</span><b data-kpi="schools">${s.schools != null ? num(s.schools) : 'n/a'}</b></div>
           <div><span>Enrollment</span><b data-kpi="enrollment">${s.enrollment != null ? num(s.enrollment) : 'n/a'}</b></div>
           <div><span>Teachers FTE</span><b data-kpi="teachers">${s.teachers != null ? fmtFte(s.teachers) : 'n/a'}</b></div>
-          <div><span>Staff FTE</span><b data-kpi="staff">${s.staff != null ? fmtFte(s.staff) : 'n/a'}</b></div>
+          <div><span>Staff FTE</span><b data-kpi="staff">${s.staff ? fmtFte(s.staff) : 'n/a'}</b></div>
           <div><span>Stud / teacher</span><b data-kpi="ratio">${s.ratio != null ? s.ratio : 'n/a'}</b></div>
         </div>
         ${changeHtml}
         ${missingYearNote}
-        ${stateBits ? `<div class="map-grade-title">States</div><ul class="map-selection-list-inline">${stateBits}</ul>` : ''}
-        ${distBits ? `<div class="map-grade-title">Districts</div><ul class="map-selection-list-inline">${distBits}</ul>` : ''}
         <div class="map-grade-slot"><!--GRADE_CHART--></div>
-        <button type="button" class="map-popup-btn" data-clear-map-selection="1">Clear selection</button>
-        ${openBtn}`,
+        ${s.stateCount + s.count > 1 ? `<div class="map-dock-panel">
+          ${stateBits ? `<div class="map-grade-title">States</div><ul class="map-selection-list-inline">${stateBits}</ul>` : ''}
+          ${distBits ? `<div class="map-grade-title">Districts</div><ul class="map-selection-list-inline">${distBits}</ul>` : ''}
+        </div>` : ''}`,
     });
   }
 
